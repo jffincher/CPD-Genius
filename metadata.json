@@ -1,0 +1,8 @@
+{
+  "name": "CPD Genius",
+  "description": "A smart Continuous Professional Development tracker powered by Gemini to log, categorize, and analyze your professional growth.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
