@@ -8,6 +8,8 @@ import Dashboard from './components/Dashboard';
 import EntryList from './components/EntryList';
 import EntryForm from './components/EntryForm';
 import InstitutionSettings from './components/InstitutionSettings';
+import PWAInstallButton from './components/PWAInstallButton';
+import OfflineIndicator from './components/OfflineIndicator';
 
 const App: React.FC = () => {
   const [entries, setEntries] = useState<CPDEntry[]>([]);
@@ -303,7 +305,8 @@ const App: React.FC = () => {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             {selectedInstitution && view !== 'institution' && (
               <button
                 onClick={handleQuickExport}
@@ -333,6 +336,8 @@ const App: React.FC = () => {
           </div>
         </main>
       </div>
+
+      <OfflineIndicator />
     </div>
   );
 };
