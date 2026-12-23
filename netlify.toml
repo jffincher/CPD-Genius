@@ -3,6 +3,11 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[dev]
+  publish = "public"
+  command = "npm exec -- vite"
+  targetPort = 3000
+
 [functions]
   node_bundler = "esbuild"
 
@@ -17,8 +22,3 @@
   to = "/.netlify/functions/generate-reflection"
   status = 200
   force = true
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
