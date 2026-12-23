@@ -1,92 +1,187 @@
-import React from 'react';
-import { CPDEntry } from '../types';
-import { Clock, Calendar, Tag, FileText, Trash2, Edit2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CPDEntry, Category } from '../types';
+import { FileText, Trash2, Edit2, Search, Plus } from 'lucide-react';
 
 interface EntryListProps {
   entries: CPDEntry[];
   onDelete: (id: string) => void;
   onEdit: (entry: CPDEntry) => void;
+  onLogActivity: () => void;
 }
 
-const EntryList: React.FC<EntryListProps> = ({ entries, onDelete, onEdit }) => {
+const formatDisplayDate = (iso: string) => {
+  const date = new Date(iso + (iso.length === 10 ? 'T00:00:00' : ''));
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const EntryList: React.FC<EntryListProps> = ({ entries, onDelete, onEdit, onLogActivity }) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return [...entries]
+      .filter((entry) => {
+        const matchesCategory = categoryFilter === 'all' || entry.category === categoryFilter;
+        const matchesQuery =
+          !q ||
+          entry.title.toLowerCase().includes(q) ||
+          entry.description.toLowerCase().includes(q) ||
+          (entry.reflection && entry.reflection.toLowerCase().includes(q)) ||
+          entry.category.toLowerCase().includes(q) ||
+          entry.type.toLowerCase().includes(q);
+        return matchesCategory && matchesQuery;
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [entries, searchQuery, categoryFilter]);
+
+  const totalFilteredHours = useMemo(() => {
+    const mins = filteredEntries.reduce((sum, e) => sum + e.durationMinutes, 0);
+    return (mins / 60).toFixed(1);
+  }, [filteredEntries]);
+
   if (entries.length === 0) {
     return (
-      <div className="text-center py-20 bg-white rounded-xl border border-dashed border-slate-300">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-50 mb-4">
-          <FileText className="text-slate-300" size={32} />
+      <div className="bg-white border border-slate-200 rounded-lg py-20 px-6 text-center animate-fade-in">
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-md bg-slate-100 text-slate-400 mb-4">
+          <FileText size={22} />
         </div>
-        <h3 className="text-lg font-medium text-slate-900">No entries yet</h3>
-        <p className="text-slate-500">Start logging your professional development today.</p>
+        <h2 className="font-display text-lg font-semibold text-slate-900">No entries recorded yet</h2>
+        <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
+          Start logging courses, reading, conferences, or project work to build your compliance record.
+        </p>
+        <button
+          onClick={onLogActivity}
+          className="mt-5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-[#0f172a] text-white text-xs font-medium hover:bg-slate-800 transition-colors cursor-pointer"
+        >
+          <Plus size={14} />
+          <span>Log First Entry</span>
+        </button>
       </div>
     );
   }
 
-  // Sort by date desc
-  const sortedEntries = [...entries].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
   return (
     <div className="space-y-4 animate-fade-in">
-      {sortedEntries.map((entry) => (
-        <div key={entry.id} className="bg-white p-5 rounded-xl shadow-sm border border-slate-100 hover:border-blue-100 transition-colors group">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <h3 className="font-semibold text-lg text-slate-800">{entry.title}</h3>
-              <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
-                <span className="flex items-center gap-1">
-                  <Calendar size={14} />
-                  {new Date(entry.date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
-                </span>
-                <span className="flex items-center gap-1">
-                  <Clock size={14} />
-                  {entry.durationMinutes} min
-                </span>
-                <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs">
-                  <Tag size={12} />
-                  {entry.category}
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 text-xs border border-blue-100">
-                  {entry.type}
-                </span>
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-               <button 
-                 onClick={() => onEdit(entry)}
-                 className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                 title="Edit"
-               >
-                 <Edit2 size={18} />
-               </button>
-               <button 
-                 onClick={() => onDelete(entry.id)}
-                 className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                 title="Delete"
-               >
-                 <Trash2 size={18} />
-               </button>
-            </div>
+      {/* Header & Filter Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl font-semibold text-slate-900">Activity Log</h2>
+          <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+            {filteredEntries.length} {filteredEntries.length === 1 ? 'entry' : 'entries'} · {totalFilteredHours} hrs shown
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative">
+            <Search
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search activities..."
+              className="w-full sm:w-56 pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:border-[#1e3a5f] focus:ring-2 focus:ring-[#1e3a5f]/15 outline-none"
+            />
           </div>
-          
-          {(entry.description || entry.reflection) && (
-            <div className="mt-4 pt-4 border-t border-slate-50 space-y-3">
-              {entry.description && (
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  {entry.description}
-                </p>
-              )}
-              {entry.reflection && (
-                <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
-                  <p className="text-slate-700 text-xs font-semibold uppercase mb-1">Reflection</p>
-                  <p className="text-slate-600 text-sm italic">
-                    "{entry.reflection}"
-                  </p>
+
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-md text-slate-700 focus:border-[#1e3a5f] focus:ring-2 focus:ring-[#1e3a5f]/15 outline-none"
+          >
+            <option value="all">All Categories</option>
+            {Object.values(Category).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Ledger Container */}
+      <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-200 overflow-hidden">
+        {filteredEntries.length === 0 ? (
+          <div className="py-12 px-6 text-center text-sm text-slate-500">
+            No activities match your current filter.
+          </div>
+        ) : (
+          filteredEntries.map((entry) => (
+            <article
+              key={entry.id}
+              className="p-5 sm:p-6 hover:bg-slate-50/70 transition-colors"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-display text-base font-semibold text-slate-900">
+                    {entry.title}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs text-slate-500">
+                    <span className="font-mono tabular-nums text-slate-700">
+                      {formatDisplayDate(entry.date)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums text-slate-700">
+                      {entry.durationMinutes} min ({(entry.durationMinutes / 60).toFixed(1)} hrs)
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{entry.category}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{entry.type}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => onEdit(entry)}
+                    className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                    title="Edit entry"
+                    aria-label={`Edit ${entry.title}`}
+                  >
+                    <Edit2 size={15} />
+                  </button>
+                  <button
+                    onClick={() => onDelete(entry.id)}
+                    className="p-2 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                    title="Delete entry"
+                    aria-label={`Delete ${entry.title}`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </div>
+
+              {(entry.description || entry.reflection) && (
+                <div className="mt-3.5 space-y-2.5">
+                  {entry.description && (
+                    <p className="text-sm text-slate-600 leading-relaxed max-w-4xl">
+                      {entry.description}
+                    </p>
+                  )}
+                  {entry.reflection && (
+                    <div className="pt-2.5 border-t border-slate-100 max-w-4xl">
+                      <span className="text-xs font-semibold text-slate-500 block mb-1">
+                        Reflection
+                      </span>
+                      <p className="text-sm text-slate-700 leading-relaxed">
+                        {entry.reflection}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
-          )}
-        </div>
-      ))}
+            </article>
+          ))
+        )}
+      </div>
     </div>
   );
 };

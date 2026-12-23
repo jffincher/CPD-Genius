@@ -32,6 +32,16 @@ const App: React.FC = () => {
     [profile.institutionId]
   );
 
+  const totalHours = useMemo(() => {
+    const mins = entries.reduce((acc, curr) => acc + curr.durationMinutes, 0);
+    return Math.round((mins / 60) * 10) / 10;
+  }, [entries]);
+
+  const progressPct = useMemo(() => {
+    if (goal.targetHours <= 0) return 0;
+    return Math.min(100, (totalHours / goal.targetHours) * 100);
+  }, [totalHours, goal.targetHours]);
+
   const handleUpdateProfile = (nextProfile: UserProfile) => {
     setProfile(nextProfile);
     saveProfile(nextProfile);
@@ -45,10 +55,10 @@ const App: React.FC = () => {
 
   const handleSaveEntry = (entry: CPDEntry) => {
     const isEdit = !!entries.find(e => e.id === entry.id);
-    const newEntries = isEdit 
+    const newEntries = isEdit
       ? entries.map(e => e.id === entry.id ? entry : e)
       : [...entries, entry];
-    
+
     setEntries(newEntries);
     saveEntries(newEntries);
     setView('list');
@@ -56,7 +66,7 @@ const App: React.FC = () => {
   };
 
   const handleDeleteEntry = (id: string) => {
-    if (window.confirm("Are you sure you want to delete this entry?")) {
+    if (window.confirm('Are you sure you want to delete this entry?')) {
       const newEntries = entries.filter(e => e.id !== id);
       setEntries(newEntries);
       saveEntries(newEntries);
@@ -66,6 +76,19 @@ const App: React.FC = () => {
   const handleEditEntry = (entry: CPDEntry) => {
     setEditingEntry(entry);
     setView('edit');
+  };
+
+  const handleQuickExport = () => {
+    if (!selectedInstitution) {
+      setView('institution');
+      return;
+    }
+    generateInstitutionPDF({
+      institution: selectedInstitution,
+      profile,
+      goal,
+      entries,
+    });
   };
 
   const renderContent = () => {
@@ -78,10 +101,24 @@ const App: React.FC = () => {
             profile={profile}
             institution={selectedInstitution}
             onOpenInstitution={() => setView('institution')}
+            onLogActivity={() => {
+              setEditingEntry(undefined);
+              setView('add');
+            }}
           />
         );
       case 'list':
-        return <EntryList entries={entries} onDelete={handleDeleteEntry} onEdit={handleEditEntry} />;
+        return (
+          <EntryList
+            entries={entries}
+            onDelete={handleDeleteEntry}
+            onEdit={handleEditEntry}
+            onLogActivity={() => {
+              setEditingEntry(undefined);
+              setView('add');
+            }}
+          />
+        );
       case 'institution':
         return (
           <InstitutionSettings
@@ -95,12 +132,12 @@ const App: React.FC = () => {
       case 'add':
       case 'edit':
         return (
-          <EntryForm 
-            onSave={handleSaveEntry} 
+          <EntryForm
+            onSave={handleSaveEntry}
             onCancel={() => {
               setView('dashboard');
               setEditingEntry(undefined);
-            }} 
+            }}
             initialData={editingEntry}
           />
         );
@@ -112,152 +149,190 @@ const App: React.FC = () => {
             profile={profile}
             institution={selectedInstitution}
             onOpenInstitution={() => setView('institution')}
+            onLogActivity={() => {
+              setEditingEntry(undefined);
+              setView('add');
+            }}
           />
         );
     }
   };
 
-  const goalUnitLabel = selectedInstitution
+  const unitShort = selectedInstitution
     ? selectedInstitution.cpdUnit === 'credits'
-      ? 'credits / year'
+      ? 'credits'
       : selectedInstitution.cpdUnit === 'PDH'
-      ? 'PDH / year'
-      : 'hrs / year'
-    : 'hrs / year';
+      ? 'PDH'
+      : 'hrs'
+    : 'hrs';
+
+  const pageTitle =
+    view === 'dashboard'
+      ? 'Overview'
+      : view === 'list'
+      ? 'Activity Log'
+      : view === 'institution'
+      ? 'Institution & Export'
+      : view === 'edit'
+      ? 'Edit Entry'
+      : 'Log Activity';
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 text-slate-800">
-      
-      {/* Sidebar Navigation */}
-      <aside className="w-full md:w-64 bg-white border-r border-slate-200 flex-shrink-0 flex flex-col h-auto md:h-screen sticky top-0 z-10">
-        <div className="p-6 border-b border-slate-100 flex items-center gap-3">
-          <div className="p-2 bg-blue-600 rounded-lg text-white">
-            <GraduationCap size={24} />
+    <div className="min-h-screen flex flex-col md:flex-row bg-[#f5f6f8] text-slate-900">
+      {/* Executive Dark Sidebar */}
+      <aside className="w-full md:w-[252px] bg-[#0f172a] text-slate-200 flex-shrink-0 flex flex-col h-auto md:h-screen md:sticky md:top-0 z-20 border-b md:border-b-0 md:border-r border-slate-800">
+        {/* Brand Zone */}
+        <div className="px-6 py-5 border-b border-slate-800/90 flex items-center gap-3">
+          <div className="w-8 h-8 rounded-md bg-white text-[#0f172a] flex items-center justify-center flex-shrink-0">
+            <GraduationCap size={18} strokeWidth={2.2} />
           </div>
-          <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-slate-600">
+          <span className="font-display text-[17px] font-semibold tracking-tight text-white whitespace-nowrap">
             CPD Genius
-          </h1>
+          </span>
         </div>
 
-        <nav className="p-4 space-y-2 flex-1">
+        {/* Navigation */}
+        <nav className="px-3 py-4 flex md:flex-col gap-1 overflow-x-auto md:overflow-x-visible flex-1">
           <button
             onClick={() => setView('dashboard')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-              view === 'dashboard' 
-                ? 'bg-blue-50 text-blue-700 shadow-sm shadow-blue-100' 
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              view === 'dashboard'
+                ? 'bg-slate-800 text-white'
+                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
             }`}
           >
-            <LayoutDashboard size={20} />
-            Dashboard
-          </button>
-          
-          <button
-            onClick={() => setView('list')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-              view === 'list' 
-                ? 'bg-blue-50 text-blue-700 shadow-sm shadow-blue-100' 
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-            }`}
-          >
-            <List size={20} />
-            History
+            <LayoutDashboard size={17} />
+            <span>Overview</span>
           </button>
 
           <button
-            onClick={() => setView('institution')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-              view === 'institution' 
-                ? 'bg-blue-50 text-blue-700 shadow-sm shadow-blue-100' 
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            onClick={() => setView('list')}
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              view === 'list'
+                ? 'bg-slate-800 text-white'
+                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
             }`}
           >
-            <Building2 size={20} />
-            <span className="truncate">Institution & PDF</span>
-            {selectedInstitution && (
-              <span
-                className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded text-white flex-shrink-0"
-                style={{ backgroundColor: selectedInstitution.accentHex }}
-              >
-                {selectedInstitution.acronym}
+            <List size={17} />
+            <span>Activity Log</span>
+            {entries.length > 0 && (
+              <span className="ml-auto font-mono tabular-nums text-[11px] text-slate-400">
+                {entries.length}
               </span>
             )}
           </button>
 
           <button
-            onClick={() => {
-              setEditingEntry(undefined);
-              setView('add');
-            }}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all mt-4 ${
-              view === 'add' || view === 'edit'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-200' 
-                : 'bg-white border border-dashed border-slate-300 text-slate-500 hover:border-blue-400 hover:text-blue-600'
+            onClick={() => setView('institution')}
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              view === 'institution'
+                ? 'bg-slate-800 text-white'
+                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
             }`}
           >
-            <Plus size={20} />
-            Log Activity
+            <Building2 size={17} />
+            <span>Institution &amp; PDF</span>
+            {selectedInstitution && (
+              <span className="ml-auto font-mono text-[11px] text-slate-300">
+                {selectedInstitution.acronym}
+              </span>
+            )}
           </button>
+
+          <div className="hidden md:block pt-3 mt-2 border-t border-slate-800/90">
+            <button
+              onClick={() => {
+                setEditingEntry(undefined);
+                setView('add');
+              }}
+              className={`w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                view === 'add' || view === 'edit'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-white text-[#0f172a] hover:bg-slate-100'
+              }`}
+            >
+              <Plus size={16} strokeWidth={2.2} />
+              <span>Log Activity</span>
+            </button>
+          </div>
         </nav>
 
-        <div className="p-4 border-t border-slate-100">
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-xs font-semibold text-slate-500 uppercase">My Goal</h4>
-              {selectedInstitution && (
-                <span className="text-[11px] font-semibold text-slate-600">
-                  {selectedInstitution.acronym}
-                </span>
-              )}
-            </div>
-            <div className="flex justify-between items-end">
-               <span className="text-2xl font-bold text-slate-800">{goal.targetHours}</span>
-               <span className="text-xs text-slate-400 mb-1">{goalUnitLabel}</span>
-            </div>
-            <div className="w-full bg-slate-200 h-1.5 rounded-full mt-2 overflow-hidden">
-               <div 
-                 className="h-full bg-blue-500 rounded-full" 
-                 style={{ width: `${Math.min(100, (entries.reduce((a,c) => a + c.durationMinutes, 0) / 60 / (goal.targetHours || 1)) * 100)}%` }}
-               ></div>
-            </div>
-            {selectedInstitution && (
-              <button
-                onClick={() =>
-                  generateInstitutionPDF({
-                    institution: selectedInstitution,
-                    profile,
-                    goal,
-                    entries,
-                  })
-                }
-                className="w-full mt-3 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer"
-              >
-                <Download size={13} />
-                Export {selectedInstitution.acronym} PDF
-              </button>
-            )}
+        {/* Annual Target Summary */}
+        <div className="hidden md:block px-5 py-5 border-t border-slate-800/90">
+          <div className="flex items-baseline justify-between mb-2">
+            <span className="text-xs font-medium text-slate-400">Annual Target</span>
+            <span className="font-mono tabular-nums text-xs text-slate-300">
+              {Math.round(progressPct)}%
+            </span>
           </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-mono tabular-nums text-xl font-semibold text-white">
+              {totalHours.toFixed(1)}
+            </span>
+            <span className="font-mono tabular-nums text-xs text-slate-400">
+              / {goal.targetHours} {unitShort}
+            </span>
+          </div>
+          <div className="w-full bg-slate-800 h-1.5 rounded-full mt-3 overflow-hidden">
+            <div
+              className="h-full bg-blue-500 rounded-full transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          {selectedInstitution && (
+            <button
+              onClick={handleQuickExport}
+              className="w-full mt-4 flex items-center justify-center gap-2 px-3 py-2 rounded-md border border-slate-700 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Download size={13} />
+              <span>Export {selectedInstitution.acronym} PDF</span>
+            </button>
+          )}
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <main className="flex-1 p-4 md:p-8 overflow-y-auto">
-        <header className="mb-8 flex justify-between items-center md:hidden">
-          <h2 className="text-2xl font-bold text-slate-800">
-            {view === 'dashboard'
-              ? 'Overview'
-              : view === 'list'
-              ? 'Activity Log'
-              : view === 'institution'
-              ? 'Institution & PDF'
-              : 'Entry Details'}
-          </h2>
+      {/* Main Workspace */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar Contract */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-10">
+          <div className="flex items-center gap-2 text-sm min-w-0">
+            <span className="text-slate-400 hidden sm:inline whitespace-nowrap">CPD Genius</span>
+            <span className="text-slate-300 hidden sm:inline" aria-hidden="true">/</span>
+            <h1 className="font-display font-semibold text-slate-900 truncate whitespace-nowrap">
+              {pageTitle}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {selectedInstitution && view !== 'institution' && (
+              <button
+                onClick={handleQuickExport}
+                className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download size={14} />
+                <span>Export PDF</span>
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setEditingEntry(undefined);
+                setView('add');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0f172a] text-white text-xs font-medium hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus size={14} strokeWidth={2.2} />
+              <span>Log Activity</span>
+            </button>
+          </div>
         </header>
-        
-        <div className="max-w-5xl mx-auto">
-          {renderContent()}
-        </div>
-      </main>
+
+        {/* Main Content Viewport */}
+        <main className="flex-1 p-4 sm:p-8 overflow-y-auto">
+          <div className="max-w-6xl mx-auto">
+            {renderContent()}
+          </div>
+        </main>
+      </div>
     </div>
   );
 };
