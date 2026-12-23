@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { select, arc as d3Arc, interpolate as d3Interpolate } from 'd3';
+import { select, arc as d3Arc } from 'd3';
 
 interface GoalProgressProps {
   current: number;
@@ -32,7 +32,7 @@ const GoalProgress: React.FC<GoalProgressProps> = ({ current, target }) => {
       .attr("fill", "#e2e8f0") // slate-200
       .attr("stroke", "none");
 
-    const percentage = Math.min(100, Math.max(0, (current / target) * 100));
+    const percentage = Math.min(100, Math.max(0, target > 0 ? (current / target) * 100 : 0));
     
     // Scale for the arc
     const arc = d3Arc<any>()
@@ -52,21 +52,9 @@ const GoalProgress: React.FC<GoalProgressProps> = ({ current, target }) => {
       .attr("d", backgroundArc as any)
       .attr("fill", "#cbd5e1"); // slate-300
 
-    const foregroundPath = g.append("path")
-      .datum({ endAngle: 0 })
-      .attr("fill", "#2563eb") // blue-600
-      .attr("d", arc as any);
-
-    // Animate
-    foregroundPath.transition()
-      .duration(1000)
-      .attrTween("d", function(d) {
-        const interpolate = d3Interpolate(d.endAngle, (percentage / 100) * 2 * Math.PI);
-        return function(t) {
-          d.endAngle = interpolate(t);
-          return arc(d) || "";
-        };
-      });
+    g.append("path")
+      .attr("fill", "#2563eb")
+      .attr("d", arc({ endAngle: (percentage / 100) * 2 * Math.PI }));
 
     // Text label
     g.append("text")

@@ -1,3 +1,2 @@
 /api/gemini/parse-activity /.netlify/functions/parse-activity 200!
 /api/gemini/generate-reflection /.netlify/functions/generate-reflection 200!
-/* /index.html 200
